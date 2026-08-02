@@ -32,7 +32,6 @@ namespace FlightCompanion
 
             btnStop.Enabled = false;
 
-            btnStart.Click += btnStart_Click;
             btnStop.Click += btnStop_Click;
             btnReset.Click += btnReset_Click;
             displayTimer.Tick += displayTimer_Tick;
