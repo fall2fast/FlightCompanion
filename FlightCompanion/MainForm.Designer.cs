@@ -164,7 +164,7 @@
             grpDailyResults.Size = new Size(382, 185);
             grpDailyResults.TabIndex = 8;
             grpDailyResults.TabStop = false;
-            grpDailyResults.Text = "Add MSFS Flight Results";
+            grpDailyResults.Text = "Enter Sim-Reported Results";
             // 
             // lblMsfsFlightTime
             // 
@@ -173,13 +173,13 @@
             lblMsfsFlightTime.Name = "lblMsfsFlightTime";
             lblMsfsFlightTime.Size = new Size(124, 20);
             lblMsfsFlightTime.TabIndex = 0;
-            lblMsfsFlightTime.Text = "MSFS Flight Time";
+            lblMsfsFlightTime.Text = "Sim-Reported Flight Time";
             // 
             // txtMsfsFlightTime
             // 
-            txtMsfsFlightTime.Location = new Point(165, 30);
+            txtMsfsFlightTime.Location = new Point(205, 30);
             txtMsfsFlightTime.Name = "txtMsfsFlightTime";
-            txtMsfsFlightTime.Size = new Size(120, 27);
+            txtMsfsFlightTime.Size = new Size(80, 27);
             txtMsfsFlightTime.TabIndex = 1;
             // 
             // lblMsfsTimeFormat
@@ -248,15 +248,15 @@
             // 
             btnSaveDailyResults.Location = new Point(20, 145);
             btnSaveDailyResults.Name = "btnSaveDailyResults";
-            btnSaveDailyResults.Size = new Size(150, 30);
+            btnSaveDailyResults.Size = new Size(180, 30);
             btnSaveDailyResults.TabIndex = 9;
-            btnSaveDailyResults.Text = "Add Daily Results";
+            btnSaveDailyResults.Text = "Add to Today's Results";
             btnSaveDailyResults.UseVisualStyleBackColor = true;
             // 
             // lblDailySaveStatus
             // 
             lblDailySaveStatus.AutoSize = true;
-            lblDailySaveStatus.Location = new Point(185, 150);
+            lblDailySaveStatus.Location = new Point(210, 150);
             lblDailySaveStatus.Name = "lblDailySaveStatus";
             lblDailySaveStatus.Size = new Size(0, 20);
             lblDailySaveStatus.TabIndex = 10;
