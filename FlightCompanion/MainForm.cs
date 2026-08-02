@@ -6,9 +6,11 @@ namespace FlightCompanion
     public partial class MainForm : Form
     {
         private readonly Stopwatch flightStopwatch = new();
+        private TimeSpan recoveredFlightElapsed = TimeSpan.Zero;
 
         private TimeSpan todayTotal = TimeSpan.Zero;
         private DateTime savedDate = DateTime.Today;
+        private DateTime? activeSessionStartUtc;
 
         private readonly string dataFolder;
         private readonly string dataFile;
@@ -23,18 +25,20 @@ namespace FlightCompanion
 
             dataFile = Path.Combine(dataFolder, "flight-data.json");
 
-            LoadFlightData();
-
-            lblTimer.Text = "00:00:00";
-            lblStatus.Text = "Ready";
-
-            UpdateTodayTotalDisplay();
-
-            btnStop.Enabled = false;
-
             btnStop.Click += btnStop_Click;
             btnReset.Click += btnReset_Click;
             displayTimer.Tick += displayTimer_Tick;
+
+            LoadFlightData();
+
+            UpdateTimerDisplay();
+            UpdateTodayTotalDisplay();
+
+            bool sessionActive = flightStopwatch.IsRunning;
+            lblStatus.Text = sessionActive ? "Engine Running" : "Ready";
+            btnStart.Enabled = !sessionActive;
+            btnStop.Enabled = sessionActive;
+            btnReset.Enabled = !sessionActive;
         }
 
         private void btnStart_Click(object? sender, EventArgs e)
@@ -46,8 +50,11 @@ namespace FlightCompanion
                 return;
             }
 
+            activeSessionStartUtc = DateTime.UtcNow;
+            recoveredFlightElapsed = TimeSpan.Zero;
             flightStopwatch.Start();
             displayTimer.Start();
+            SaveFlightData();
 
             lblStatus.Text = "Engine Running";
 
@@ -68,7 +75,9 @@ namespace FlightCompanion
 
             CheckForNewDay();
 
-            todayTotal += flightStopwatch.Elapsed;
+            todayTotal += GetCurrentFlightElapsed();
+            activeSessionStartUtc = null;
+            recoveredFlightElapsed = TimeSpan.Zero;
 
             SaveFlightData();
             UpdateTodayTotalDisplay();
@@ -87,6 +96,10 @@ namespace FlightCompanion
         {
             flightStopwatch.Reset();
             displayTimer.Stop();
+            activeSessionStartUtc = null;
+            recoveredFlightElapsed = TimeSpan.Zero;
+
+            SaveFlightData();
 
             UpdateTimerDisplay();
 
@@ -104,7 +117,12 @@ namespace FlightCompanion
 
         private void UpdateTimerDisplay()
         {
-            lblTimer.Text = FormatTime(flightStopwatch.Elapsed);
+            lblTimer.Text = FormatTime(GetCurrentFlightElapsed());
+        }
+
+        private TimeSpan GetCurrentFlightElapsed()
+        {
+            return recoveredFlightElapsed + flightStopwatch.Elapsed;
         }
 
         private void UpdateTodayTotalDisplay()
@@ -140,7 +158,8 @@ namespace FlightCompanion
                 FlightData data = new()
                 {
                     Date = savedDate,
-                    TodayTotalSeconds = todayTotal.TotalSeconds
+                    TodayTotalSeconds = todayTotal.TotalSeconds,
+                    ActiveSessionStartUtc = activeSessionStartUtc
                 };
 
                 JsonSerializerOptions options = new()
@@ -193,6 +212,34 @@ namespace FlightCompanion
                 {
                     savedDate = DateTime.Today;
                     todayTotal = TimeSpan.Zero;
+                }
+
+                activeSessionStartUtc = data.ActiveSessionStartUtc;
+
+                if (activeSessionStartUtc.HasValue)
+                {
+                    DialogResult result = MessageBox.Show(
+                        "An unfinished flight session was found. Resume it?\n\nChoose No to discard it.",
+                        "Resume Flight",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Question);
+
+                    if (result == DialogResult.Yes)
+                    {
+                        TimeSpan elapsed = DateTime.UtcNow - activeSessionStartUtc.Value.ToUniversalTime();
+                        recoveredFlightElapsed = elapsed > TimeSpan.Zero ? elapsed : TimeSpan.Zero;
+                        flightStopwatch.Start();
+                        displayTimer.Start();
+                    }
+                    else
+                    {
+                        activeSessionStartUtc = null;
+                        recoveredFlightElapsed = TimeSpan.Zero;
+                        SaveFlightData();
+                    }
+                }
+                else if (data.Date.Date != DateTime.Today)
+                {
                     SaveFlightData();
                 }
             }
@@ -215,5 +262,7 @@ namespace FlightCompanion
         public DateTime Date { get; set; }
 
         public double TodayTotalSeconds { get; set; }
+
+        public DateTime? ActiveSessionStartUtc { get; set; }
     }
 }
