@@ -13,14 +13,6 @@ namespace FlightCompanion
         private DateTime? activeSessionStartUtc;
 
         private List<DailyResult> dailyResults = [];
-        private readonly TextBox txtMsfsFlightTime = new();
-        private readonly TextBox txtPassiveIncome = new();
-        private readonly TextBox txtInsurancePayout = new();
-        private readonly Button btnSaveDailyResults = new();
-        private readonly Label lblNetPassiveIncome = new();
-        private readonly Label lblGrossCreditsPerHour = new();
-        private readonly Label lblNetCreditsPerHour = new();
-        private readonly Label lblDailySaveStatus = new();
 
         private readonly string dataFolder;
         private readonly string dataFile;
@@ -28,7 +20,6 @@ namespace FlightCompanion
         public MainForm()
         {
             InitializeComponent();
-            InitializeDailyResultsControls();
 
             dataFolder = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -53,74 +44,6 @@ namespace FlightCompanion
             btnStart.Enabled = !sessionActive;
             btnStop.Enabled = sessionActive;
             btnReset.Enabled = !sessionActive;
-        }
-
-        private void InitializeDailyResultsControls()
-        {
-            ClientSize = new Size(422, 650);
-            MinimumSize = new Size(438, 689);
-
-            GroupBox entryGroup = new()
-            {
-                Text = "Today's MSFS Results",
-                Location = new Point(20, 265),
-                Size = new Size(382, 185)
-            };
-
-            AddEntryRow(entryGroup, "MSFS Flight Time", txtMsfsFlightTime, 30, "HH:MM:SS");
-            AddEntryRow(entryGroup, "Passive Income", txtPassiveIncome, 70, "Credits");
-            AddEntryRow(entryGroup, "Insurance Payout", txtInsurancePayout, 110, "Credits");
-
-            btnSaveDailyResults.Location = new Point(20, 145);
-            btnSaveDailyResults.Size = new Size(150, 30);
-            btnSaveDailyResults.Text = "Save Daily Results";
-            btnSaveDailyResults.UseVisualStyleBackColor = true;
-            entryGroup.Controls.Add(btnSaveDailyResults);
-
-            lblDailySaveStatus.AutoSize = true;
-            lblDailySaveStatus.Location = new Point(185, 150);
-            entryGroup.Controls.Add(lblDailySaveStatus);
-
-            GroupBox summaryGroup = new()
-            {
-                Text = "Today's Summary",
-                Location = new Point(20, 465),
-                Size = new Size(382, 135)
-            };
-
-            AddSummaryRow(summaryGroup, "Net Passive Income", lblNetPassiveIncome, 28);
-            AddSummaryRow(summaryGroup, "Gross Credits / Hour", lblGrossCreditsPerHour, 58);
-            AddSummaryRow(summaryGroup, "Net Credits / Hour", lblNetCreditsPerHour, 88);
-
-            Controls.Add(entryGroup);
-            Controls.Add(summaryGroup);
-        }
-
-        private static void AddEntryRow(Control parent, string labelText, TextBox textBox, int y, string hint)
-        {
-            Label label = new() { AutoSize = true, Location = new Point(15, y + 4), Text = labelText };
-            textBox.Location = new Point(165, y);
-            textBox.Size = new Size(120, 27);
-            Label hintLabel = new()
-            {
-                AutoSize = true,
-                ForeColor = Color.Gainsboro,
-                Location = new Point(292, y + 4),
-                Text = hint
-            };
-            parent.Controls.Add(label);
-            parent.Controls.Add(textBox);
-            parent.Controls.Add(hintLabel);
-        }
-
-        private static void AddSummaryRow(Control parent, string labelText, Label valueLabel, int y)
-        {
-            Label label = new() { AutoSize = true, Location = new Point(15, y), Text = labelText };
-            valueLabel.AutoSize = true;
-            valueLabel.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-            valueLabel.Location = new Point(205, y);
-            parent.Controls.Add(label);
-            parent.Controls.Add(valueLabel);
         }
 
         private void btnStart_Click(object? sender, EventArgs e)
@@ -241,14 +164,15 @@ namespace FlightCompanion
                 dailyResults.Add(result);
             }
 
-            result.MsfsFlightTimeSeconds = msfsFlightTime.TotalSeconds;
-            result.PassiveIncome = passiveIncome;
-            result.InsurancePayout = insurancePayout;
+            result.MsfsFlightTimeSeconds += msfsFlightTime.TotalSeconds;
+            result.PassiveIncome += passiveIncome;
+            result.InsurancePayout += insurancePayout;
             UpdateDailyResultCalculations(result);
 
             SaveFlightData();
             UpdateDailyResultsDisplay();
-            lblDailySaveStatus.Text = $"Saved for {DateTime.Today:d}";
+            ClearDailyResultInputs();
+            lblDailySaveStatus.Text = $"Added to {DateTime.Today:d}";
         }
 
         private static bool TryParseFlightTime(string value, out TimeSpan flightTime)
@@ -278,19 +202,14 @@ namespace FlightCompanion
 
         private void LoadTodayDailyResult()
         {
-            DailyResult? result = dailyResults.FirstOrDefault(item => item.Date.Date == DateTime.Today);
+            ClearDailyResultInputs();
+        }
 
-            if (result == null)
-            {
-                txtMsfsFlightTime.Text = "00:00:00";
-                txtPassiveIncome.Text = "0";
-                txtInsurancePayout.Text = "0";
-                return;
-            }
-
-            txtMsfsFlightTime.Text = FormatTime(TimeSpan.FromSeconds(result.MsfsFlightTimeSeconds));
-            txtPassiveIncome.Text = result.PassiveIncome.ToString("0.##");
-            txtInsurancePayout.Text = result.InsurancePayout.ToString("0.##");
+        private void ClearDailyResultInputs()
+        {
+            txtMsfsFlightTime.Text = "00:00";
+            txtPassiveIncome.Text = "0";
+            txtInsurancePayout.Text = "0";
         }
 
         private void UpdateDailyResultsDisplay()
