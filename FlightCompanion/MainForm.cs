@@ -12,12 +12,24 @@ namespace FlightCompanion
         private DateTime savedDate = DateTime.Today;
         private DateTime? activeSessionStartUtc;
 
+        private List<DailyResult> dailyResults = [];
+        private readonly TextBox txtMsfsFlightTime = new();
+        private readonly TextBox txtPassiveIncome = new();
+        private readonly TextBox txtInsurancePayout = new();
+        private readonly Button btnSaveDailyResults = new();
+        private readonly Label lblNetPassiveIncome = new();
+        private readonly Label lblGrossCreditsPerHour = new();
+        private readonly Label lblNetCreditsPerHour = new();
+        private readonly Label lblTimeDifference = new();
+        private readonly Label lblDailySaveStatus = new();
+
         private readonly string dataFolder;
         private readonly string dataFile;
 
         public MainForm()
         {
             InitializeComponent();
+            InitializeDailyResultsControls();
 
             dataFolder = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -27,18 +39,90 @@ namespace FlightCompanion
 
             btnStop.Click += btnStop_Click;
             btnReset.Click += btnReset_Click;
+            btnSaveDailyResults.Click += btnSaveDailyResults_Click;
             displayTimer.Tick += displayTimer_Tick;
 
             LoadFlightData();
 
             UpdateTimerDisplay();
             UpdateTodayTotalDisplay();
+            LoadTodayDailyResult();
+            UpdateDailyResultsDisplay();
 
             bool sessionActive = flightStopwatch.IsRunning;
             lblStatus.Text = sessionActive ? "Engine Running" : "Ready";
             btnStart.Enabled = !sessionActive;
             btnStop.Enabled = sessionActive;
             btnReset.Enabled = !sessionActive;
+        }
+
+        private void InitializeDailyResultsControls()
+        {
+            ClientSize = new Size(422, 650);
+            MinimumSize = new Size(438, 689);
+
+            GroupBox entryGroup = new()
+            {
+                Text = "Today's MSFS Results",
+                Location = new Point(20, 265),
+                Size = new Size(382, 185)
+            };
+
+            AddEntryRow(entryGroup, "MSFS Flight Time", txtMsfsFlightTime, 30, "HH:MM:SS");
+            AddEntryRow(entryGroup, "Passive Income", txtPassiveIncome, 70, "Credits");
+            AddEntryRow(entryGroup, "Insurance Payout", txtInsurancePayout, 110, "Credits");
+
+            btnSaveDailyResults.Location = new Point(20, 145);
+            btnSaveDailyResults.Size = new Size(150, 30);
+            btnSaveDailyResults.Text = "Save Daily Results";
+            btnSaveDailyResults.UseVisualStyleBackColor = true;
+            entryGroup.Controls.Add(btnSaveDailyResults);
+
+            lblDailySaveStatus.AutoSize = true;
+            lblDailySaveStatus.Location = new Point(185, 150);
+            entryGroup.Controls.Add(lblDailySaveStatus);
+
+            GroupBox summaryGroup = new()
+            {
+                Text = "Today's Summary",
+                Location = new Point(20, 465),
+                Size = new Size(382, 165)
+            };
+
+            AddSummaryRow(summaryGroup, "Net Passive Income", lblNetPassiveIncome, 28);
+            AddSummaryRow(summaryGroup, "Gross Credits / Hour", lblGrossCreditsPerHour, 58);
+            AddSummaryRow(summaryGroup, "Net Credits / Hour", lblNetCreditsPerHour, 88);
+            AddSummaryRow(summaryGroup, "Companion - MSFS Time", lblTimeDifference, 118);
+
+            Controls.Add(entryGroup);
+            Controls.Add(summaryGroup);
+        }
+
+        private static void AddEntryRow(Control parent, string labelText, TextBox textBox, int y, string hint)
+        {
+            Label label = new() { AutoSize = true, Location = new Point(15, y + 4), Text = labelText };
+            textBox.Location = new Point(165, y);
+            textBox.Size = new Size(120, 27);
+            Label hintLabel = new()
+            {
+                AutoSize = true,
+                ForeColor = Color.Gainsboro,
+                Location = new Point(292, y + 4),
+                Text = hint
+            };
+            parent.Controls.Add(label);
+            parent.Controls.Add(textBox);
+            parent.Controls.Add(hintLabel);
+        }
+
+        private static void AddSummaryRow(Control parent, string labelText, Label valueLabel, int y)
+        {
+            Label label = new() { AutoSize = true, Location = new Point(15, y), Text = labelText };
+            valueLabel.AutoSize = true;
+            valueLabel.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            valueLabel.Location = new Point(205, y);
+            parent.Controls.Add(label);
+            parent.Controls.Add(valueLabel);
         }
 
         private void btnStart_Click(object? sender, EventArgs e)
@@ -128,6 +212,120 @@ namespace FlightCompanion
         private void UpdateTodayTotalDisplay()
         {
             lblTodayTotal.Text = FormatTime(todayTotal);
+            UpdateDailyResultsDisplay();
+        }
+
+        private void btnSaveDailyResults_Click(object? sender, EventArgs e)
+        {
+            if (!TryParseFlightTime(txtMsfsFlightTime.Text, out TimeSpan msfsFlightTime))
+            {
+                ShowDailyResultsValidationError("Enter MSFS Flight Time as HH:MM or HH:MM:SS.");
+                return;
+            }
+
+            if (!TryParseCredits(txtPassiveIncome.Text, out decimal passiveIncome))
+            {
+                ShowDailyResultsValidationError("Enter Passive Income as a valid non-negative number.");
+                return;
+            }
+
+            if (!TryParseCredits(txtInsurancePayout.Text, out decimal insurancePayout))
+            {
+                ShowDailyResultsValidationError("Enter Insurance Payout as a valid non-negative number.");
+                return;
+            }
+
+            DailyResult? result = dailyResults.FirstOrDefault(item => item.Date.Date == DateTime.Today);
+
+            if (result == null)
+            {
+                result = new DailyResult { Date = DateTime.Today };
+                dailyResults.Add(result);
+            }
+
+            result.MsfsFlightTimeSeconds = msfsFlightTime.TotalSeconds;
+            result.PassiveIncome = passiveIncome;
+            result.InsurancePayout = insurancePayout;
+
+            SaveFlightData();
+            UpdateDailyResultsDisplay();
+            lblDailySaveStatus.Text = $"Saved for {DateTime.Today:d}";
+        }
+
+        private static bool TryParseFlightTime(string value, out TimeSpan flightTime)
+        {
+            string[] formats = [@"h\:mm", @"hh\:mm", @"h\:mm\:ss", @"hh\:mm\:ss"];
+            return TimeSpan.TryParseExact(value.Trim(), formats, null, out flightTime) && flightTime >= TimeSpan.Zero;
+        }
+
+        private static bool TryParseCredits(string value, out decimal credits)
+        {
+            return decimal.TryParse(
+                value.Trim(),
+                System.Globalization.NumberStyles.Number,
+                System.Globalization.CultureInfo.CurrentCulture,
+                out credits) && credits >= 0;
+        }
+
+        private static string FormatCredits(decimal credits)
+        {
+            return $"{credits:N0} Cr";
+        }
+
+        private void ShowDailyResultsValidationError(string message)
+        {
+            MessageBox.Show(message, "Daily Results", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
+        private void LoadTodayDailyResult()
+        {
+            DailyResult? result = dailyResults.FirstOrDefault(item => item.Date.Date == DateTime.Today);
+
+            if (result == null)
+            {
+                txtMsfsFlightTime.Text = "00:00:00";
+                txtPassiveIncome.Text = "0";
+                txtInsurancePayout.Text = "0";
+                return;
+            }
+
+            txtMsfsFlightTime.Text = FormatTime(TimeSpan.FromSeconds(result.MsfsFlightTimeSeconds));
+            txtPassiveIncome.Text = result.PassiveIncome.ToString("0.##");
+            txtInsurancePayout.Text = result.InsurancePayout.ToString("0.##");
+        }
+
+        private void UpdateDailyResultsDisplay()
+        {
+            DailyResult? result = dailyResults.FirstOrDefault(item => item.Date.Date == DateTime.Today);
+
+            if (result == null)
+            {
+                lblNetPassiveIncome.Text = "--";
+                lblGrossCreditsPerHour.Text = "--";
+                lblNetCreditsPerHour.Text = "--";
+                lblTimeDifference.Text = "--";
+                return;
+            }
+
+            TimeSpan msfsTime = TimeSpan.FromSeconds(result.MsfsFlightTimeSeconds);
+            decimal netIncome = result.PassiveIncome - result.InsurancePayout;
+            lblNetPassiveIncome.Text = FormatCredits(netIncome);
+
+            if (msfsTime.TotalHours > 0)
+            {
+                decimal msfsHours = (decimal)msfsTime.TotalHours;
+                lblGrossCreditsPerHour.Text = $"{FormatCredits(result.PassiveIncome / msfsHours)}/hr";
+                lblNetCreditsPerHour.Text = $"{FormatCredits(netIncome / msfsHours)}/hr";
+            }
+            else
+            {
+                lblGrossCreditsPerHour.Text = "--";
+                lblNetCreditsPerHour.Text = "--";
+            }
+
+            TimeSpan difference = todayTotal - msfsTime;
+            string sign = difference < TimeSpan.Zero ? "-" : "+";
+            lblTimeDifference.Text = $"{sign}{FormatTime(difference.Duration())}";
         }
 
         private static string FormatTime(TimeSpan time)
@@ -146,6 +344,8 @@ namespace FlightCompanion
             todayTotal = TimeSpan.Zero;
 
             SaveFlightData();
+            LoadTodayDailyResult();
+            lblDailySaveStatus.Text = string.Empty;
             UpdateTodayTotalDisplay();
         }
 
@@ -159,7 +359,8 @@ namespace FlightCompanion
                 {
                     Date = savedDate,
                     TodayTotalSeconds = todayTotal.TotalSeconds,
-                    ActiveSessionStartUtc = activeSessionStartUtc
+                    ActiveSessionStartUtc = activeSessionStartUtc,
+                    DailyResults = dailyResults
                 };
 
                 JsonSerializerOptions options = new()
@@ -214,6 +415,8 @@ namespace FlightCompanion
                     todayTotal = TimeSpan.Zero;
                 }
 
+                dailyResults = data.DailyResults ?? [];
+
                 activeSessionStartUtc = data.ActiveSessionStartUtc;
 
                 if (activeSessionStartUtc.HasValue)
@@ -264,5 +467,18 @@ namespace FlightCompanion
         public double TodayTotalSeconds { get; set; }
 
         public DateTime? ActiveSessionStartUtc { get; set; }
+
+        public List<DailyResult> DailyResults { get; set; } = [];
+    }
+
+    public class DailyResult
+    {
+        public DateTime Date { get; set; }
+
+        public double MsfsFlightTimeSeconds { get; set; }
+
+        public decimal PassiveIncome { get; set; }
+
+        public decimal InsurancePayout { get; set; }
     }
 }
