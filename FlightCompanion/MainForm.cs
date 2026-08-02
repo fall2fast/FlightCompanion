@@ -20,7 +20,6 @@ namespace FlightCompanion
         private readonly Label lblNetPassiveIncome = new();
         private readonly Label lblGrossCreditsPerHour = new();
         private readonly Label lblNetCreditsPerHour = new();
-        private readonly Label lblTimeDifference = new();
         private readonly Label lblDailySaveStatus = new();
 
         private readonly string dataFolder;
@@ -86,13 +85,12 @@ namespace FlightCompanion
             {
                 Text = "Today's Summary",
                 Location = new Point(20, 465),
-                Size = new Size(382, 165)
+                Size = new Size(382, 135)
             };
 
             AddSummaryRow(summaryGroup, "Net Passive Income", lblNetPassiveIncome, 28);
             AddSummaryRow(summaryGroup, "Gross Credits / Hour", lblGrossCreditsPerHour, 58);
             AddSummaryRow(summaryGroup, "Net Credits / Hour", lblNetCreditsPerHour, 88);
-            AddSummaryRow(summaryGroup, "Companion - MSFS Time", lblTimeDifference, 118);
 
             Controls.Add(entryGroup);
             Controls.Add(summaryGroup);
@@ -246,6 +244,7 @@ namespace FlightCompanion
             result.MsfsFlightTimeSeconds = msfsFlightTime.TotalSeconds;
             result.PassiveIncome = passiveIncome;
             result.InsurancePayout = insurancePayout;
+            UpdateDailyResultCalculations(result);
 
             SaveFlightData();
             UpdateDailyResultsDisplay();
@@ -303,29 +302,33 @@ namespace FlightCompanion
                 lblNetPassiveIncome.Text = "--";
                 lblGrossCreditsPerHour.Text = "--";
                 lblNetCreditsPerHour.Text = "--";
-                lblTimeDifference.Text = "--";
                 return;
             }
 
-            TimeSpan msfsTime = TimeSpan.FromSeconds(result.MsfsFlightTimeSeconds);
-            decimal netIncome = result.PassiveIncome - result.InsurancePayout;
-            lblNetPassiveIncome.Text = FormatCredits(netIncome);
+            lblNetPassiveIncome.Text = FormatCredits(result.NetPassiveIncome);
+            lblGrossCreditsPerHour.Text = result.MsfsFlightTimeSeconds > 0
+                ? $"{FormatCredits(result.GrossCreditsPerHour)}/hr"
+                : "--";
+            lblNetCreditsPerHour.Text = result.MsfsFlightTimeSeconds > 0
+                ? $"{FormatCredits(result.NetCreditsPerHour)}/hr"
+                : "--";
+        }
 
-            if (msfsTime.TotalHours > 0)
+        private void UpdateDailyResultCalculations(DailyResult result)
+        {
+            result.FlightCompanionTimeSeconds = todayTotal.TotalSeconds;
+            result.NetPassiveIncome = result.PassiveIncome - result.InsurancePayout;
+
+            if (result.MsfsFlightTimeSeconds <= 0)
             {
-                decimal msfsHours = (decimal)msfsTime.TotalHours;
-                lblGrossCreditsPerHour.Text = $"{FormatCredits(result.PassiveIncome / msfsHours)}/hr";
-                lblNetCreditsPerHour.Text = $"{FormatCredits(netIncome / msfsHours)}/hr";
-            }
-            else
-            {
-                lblGrossCreditsPerHour.Text = "--";
-                lblNetCreditsPerHour.Text = "--";
+                result.GrossCreditsPerHour = 0;
+                result.NetCreditsPerHour = 0;
+                return;
             }
 
-            TimeSpan difference = todayTotal - msfsTime;
-            string sign = difference < TimeSpan.Zero ? "-" : "+";
-            lblTimeDifference.Text = $"{sign}{FormatTime(difference.Duration())}";
+            decimal msfsHours = (decimal)TimeSpan.FromSeconds(result.MsfsFlightTimeSeconds).TotalHours;
+            result.GrossCreditsPerHour = result.PassiveIncome / msfsHours;
+            result.NetCreditsPerHour = result.NetPassiveIncome / msfsHours;
         }
 
         private static string FormatTime(TimeSpan time)
@@ -354,6 +357,13 @@ namespace FlightCompanion
             try
             {
                 Directory.CreateDirectory(dataFolder);
+
+                DailyResult? todayResult = dailyResults.FirstOrDefault(
+                    item => item.Date.Date == DateTime.Today);
+                if (todayResult != null)
+                {
+                    UpdateDailyResultCalculations(todayResult);
+                }
 
                 FlightData data = new()
                 {
@@ -477,8 +487,16 @@ namespace FlightCompanion
 
         public double MsfsFlightTimeSeconds { get; set; }
 
+        public double FlightCompanionTimeSeconds { get; set; }
+
         public decimal PassiveIncome { get; set; }
 
         public decimal InsurancePayout { get; set; }
+
+        public decimal NetPassiveIncome { get; set; }
+
+        public decimal GrossCreditsPerHour { get; set; }
+
+        public decimal NetCreditsPerHour { get; set; }
     }
 }
