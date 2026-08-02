@@ -78,9 +78,12 @@ namespace FlightCompanion
             flightStopwatch.Stop();
             displayTimer.Stop();
 
+            DateTime sessionStartLocal = (activeSessionStartUtc ?? DateTime.UtcNow).ToLocalTime();
+            TimeSpan elapsed = GetCurrentFlightElapsed();
+
             CheckForNewDay();
 
-            todayTotal += GetCurrentFlightElapsed();
+            todayTotal += GetTodayPortion(sessionStartLocal, elapsed);
             activeSessionStartUtc = null;
             recoveredFlightElapsed = TimeSpan.Zero;
 
@@ -128,6 +131,22 @@ namespace FlightCompanion
         private TimeSpan GetCurrentFlightElapsed()
         {
             return recoveredFlightElapsed + flightStopwatch.Elapsed;
+        }
+
+        private static TimeSpan GetTodayPortion(DateTime sessionStartLocal, TimeSpan elapsed)
+        {
+            DateTime sessionEndLocal = sessionStartLocal + elapsed;
+
+            if (sessionStartLocal.Date == sessionEndLocal.Date)
+            {
+                return elapsed;
+            }
+
+            // Session crossed one or more midnights; only credit today with the portion that fell on today.
+            DateTime effectiveStart = sessionStartLocal.Date < DateTime.Today ? DateTime.Today : sessionStartLocal;
+            TimeSpan todayPortion = sessionEndLocal - effectiveStart;
+
+            return todayPortion > TimeSpan.Zero ? todayPortion : TimeSpan.Zero;
         }
 
         private void UpdateTodayTotalDisplay()
